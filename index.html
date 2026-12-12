@@ -99,9 +99,11 @@ body{margin:0;background:#17120f}
 .winput{width:100%;background:#f1e8cf;color:#2a2118;border:2px solid #b78a58;border-radius:6px;padding:11px 12px;font:500 18px 'Noto Sans KR',sans-serif}
 .winput:focus{outline:3px solid #ffd76a;outline-offset:1px}
 textarea.winput{min-height:230px;resize:vertical;line-height:1.6;font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:21px}
-.wsw{display:flex;flex-wrap:wrap;gap:10px}
-.wsw button{all:unset;cursor:pointer;width:38px;height:38px;border-radius:50%;border:3px solid transparent;box-shadow:0 2px 6px rgba(0,0,0,.5)}
-.wsw button[aria-pressed="true"]{border-color:#fff}
+.wsw{display:flex;flex-wrap:nowrap;gap:7px}
+.wsw button{all:unset;cursor:pointer;flex:1 1 0;max-width:30px;aspect-ratio:1;border-radius:50%;border:2px solid transparent;box-shadow:0 2px 5px rgba(0,0,0,.5)}
+.wsw button[aria-pressed="true"]{border-color:#fff;transform:scale(1.12)}
+.wsw button:focus-visible{outline-offset:1px}
+.whide{display:none !important}
 .wsw button:focus-visible{outline:3px solid #ffd76a;outline-offset:2px}
 .wprev{position:relative;height:46px;background:#17171a;border-radius:3px;padding:0 10px;display:flex;align-items:center;gap:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 2px 0 rgba(0,0,0,.55)}
 .wprev .lab{position:relative;flex:1 1 auto;height:32px;background:#efe6cf;border-radius:2px;overflow:hidden;display:flex;align-items:center;padding:4px 12px 0}
@@ -133,7 +135,7 @@ textarea.winput{min-height:230px;resize:vertical;line-height:1.6;font-family:'Ga
 <div class="hdr" style="display:flex;flex-direction:column;gap:10px">
 <h1 style="margin:0;font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:clamp(42px,7vw,68px);line-height:1.05;color:#f6edd0">{{ toName }}에게</h1>
 <p class="hdr-sub" style="margin:0;font-size:17px;line-height:1.6;color:#cdbf9e;max-width:560px;text-wrap:pretty">친구들이 남긴 말을 비디오 테이프에 담았어요. 이름이 적힌 테이프를 하나 골라 틀어보세요.</p>
-<div class="hbtns" style="display:flex;flex-wrap:wrap;gap:10px"><button type="button" class="wallbtn wallbtn-main" onClick="{{ openWrite }}" aria-label="내 편지 쓰기"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75z" fill="currentColor"></path></svg>{{ writeLabel }}</button><button type="button" class="wallbtn" onClick="{{ openWall }}" aria-label="모든 편지 한눈에 보기"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z" fill="currentColor"></path></svg>전체 편지 한눈에 보기</button></div>
+<div class="hbtns" style="display:flex;flex-wrap:wrap;gap:10px"><button type="button" class="wallbtn wallbtn-main" onClick="{{ openWrite }}" aria-label="내 편지 쓰기"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75z" fill="currentColor"></path></svg>{{ writeLabel }}</button><button type="button" class="wallbtn" onClick="{{ openWall }}" aria-label="모든 편지 한눈에 보기"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z" fill="currentColor"></path></svg>전체 편지 한눈에 보기</button><sc-if value="{{ canEdit }}" hint-placeholder-val="{{ false }}"><button type="button" class="wallbtn" onClick="{{ openEdit }}" aria-label="지금 보는 편지 고치기">이 편지 고치기</button></sc-if></div>
 </div>
 
 <div class="stage" data-role="stage" style="position:relative;display:flex;flex-wrap:wrap;gap:48px;align-items:flex-end;justify-content:center;margin-top:40px">
@@ -303,12 +305,15 @@ textarea.winput{min-height:230px;resize:vertical;line-height:1.6;font-family:'Ga
 <h2 id="wtitle" style="margin:0;font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:clamp(28px,6vw,40px);color:#f6edd0">내 테이프 만들기</h2>
 <button type="button" class="wbtn sec" id="wcancelTop" style="padding:8px 16px;font-size:14px">닫기 ✕</button>
 </div>
-<p class="wnote" id="wnote">이름과 편지를 적으면 테이프가 만들어져 TV에서 바로 재생돼요. 한 사람당 편지 하나이고, 같은 기기에서 다시 열면 고칠 수 있어요.</p>
+<p class="wnote" id="wnote"></p>
+<div id="wform">
 <div class="wfield"><span class="lbl">테이프 모양 미리보기</span>
 <div class="wprev"><small>VHS</small><div class="lab"><i id="wprevbar"></i><span id="wprevname">이름</span></div><small>T-120</small></div></div>
 <div class="wfield"><label for="wname">이름 (테이프에 적혀요)</label><input class="winput" id="wname" maxlength="20" autocomplete="off" placeholder="예: 민수"></div>
 <div class="wfield"><span class="lbl" id="wcolorlbl">테이프 색</span><div class="wsw" id="wsw" role="group" aria-labelledby="wcolorlbl"></div></div>
 <div class="wfield"><label for="wbody">편지</label><textarea class="winput" id="wbody" maxlength="1800" placeholder="함께한 기억, 못다 한 말, 응원의 한마디를 적어 주세요."></textarea><span class="wcount" id="wcount">0 / 1800</span></div>
+</div>
+<div class="wfield" id="wpwf"><label for="wpw" id="wpwlbl">비밀번호</label><input class="winput" id="wpw" type="password" maxlength="40" autocomplete="off" style="font-size:18px"></div>
 <p class="werr" id="werr" role="alert"></p>
 <div style="display:flex;gap:10px;flex-wrap:wrap">
 <button type="button" class="wbtn pri" id="wsave" style="flex:1 1 200px">테이프 넣기 ▶</button>
@@ -579,8 +584,9 @@ class Component extends DCLogic {
     } finally { this.busy = false; }
   }
 
-  async playFresh(id) {
-    for (let k = 0; k < 40 && !TAPES.find((t) => t.id === id); k++) await wait(100);
+  async playFresh(id, expectBody) {
+    const ok = () => { const t = TAPES.find((x) => x.id === id); return !!t && (expectBody == null || t.body === expectBody); };
+    for (let k = 0; k < 40 && !ok(); k++) await wait(100);
     if (!TAPES.find((t) => t.id === id)) return;
     while (this.busy) await wait(100);
     this.busy = true;
@@ -649,7 +655,9 @@ class Component extends DCLogic {
       toName: TO,
       noTapes: TAPES.length === 0,
       emptyText: STATUS.loading ? '테이프를 불러오는 중…' : '아직 테이프가 없어요. 첫 편지를 남겨 주세요!',
-      writeLabel: MY.has ? '내 편지 고치기' : '내 편지 쓰기',
+      writeLabel: '내 편지 쓰기',
+      canEdit: !!(cur && s.loaded),
+      openEdit: () => window.openEdit && cur && window.openEdit(cur.id),
       openWrite: () => window.openWrite && window.openWrite(),
       wallOpen: s.wall,
       openWall: () => this.openWall(),
@@ -686,31 +694,45 @@ const demo = !CFG.firebase || !CFG.firebase.apiKey || /^YOUR_/.test(CFG.firebase
 let app = null;
 let store = null;
 let LETTERS = [];
+async function keyOf(id, pw) {
+  const buf = new TextEncoder().encode('farewell-letters:' + id + ':' + pw);
+  const h = await crypto.subtle.digest('SHA-256', buf);
+  return Array.from(new Uint8Array(h)).map((x) => x.toString(16).padStart(2, '0')).join('');
+}
 function applyLetters(list) {
   LETTERS = list;
   TAPES = list.map((l, i) => makeTape(l.id, String(l.name || ''), validColor(l.color) || COLORS[i % COLORS.length], String(l.body || '')));
-  MY.has = !!(store && store.uid() && list.some((l) => l.id === store.uid()));
   STATUS.loading = false;
   if (app) app.setState({});
 }
 
 async function initStore() {
   if (demo) {
-    const KEY = 'vhs-letters-preview';
-    const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } };
-    let list = load();
+    const KEY = 'vhs-letters-preview2';
+    let list = null;
+    try { list = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { list = null; }
     if (!list) {
-      list = COLORS.map((c, i) => ({ id: 'sample' + (i + 1), name: '[이름 ' + (i + 1) + ']', color: c,
-        body: '[이름 ' + (i + 1) + ']의 편지가 여기에 나와요.\n\n함께한 기억, 못다 한 말, 응원의 한마디를 적어 주세요.\n줄바꿈도 그대로 보여요.' }));
+      list = await Promise.all(COLORS.map(async (c, i) => ({ id: 'sample' + (i + 1), name: '[이름 ' + (i + 1) + ']', color: c,
+        body: '[이름 ' + (i + 1) + ']의 편지가 여기에 나와요.\n\n함께한 기억, 못다 한 말, 응원의 한마디를 적어 주세요.\n줄바꿈도 그대로 보여요.',
+        keyHash: await keyOf('sample' + (i + 1), '0000') })));
     }
     const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) {} };
     store = {
       demo: true,
-      uid: () => 'me',
-      save: async (d) => {
-        const i = list.findIndex((l) => l.id === 'me');
-        const row = { id: 'me', name: d.name, body: d.body, color: d.color };
-        if (i >= 0) list[i] = row; else list.push(row);
+      create: async (d) => {
+        const id = 'L' + Date.now();
+        list.push({ id: id, name: d.name, body: d.body, color: d.color, keyHash: await keyOf(id, d.password) });
+        persist(); applyLetters(list.slice()); return id;
+      },
+      unlock: async (id, pw) => {
+        const l = list.find((x) => x.id === id); const k = await keyOf(id, pw);
+        if (!l || l.keyHash !== k) throw new Error('denied');
+        return k;
+      },
+      update: async (id, d, key) => {
+        const i = list.findIndex((x) => x.id === id);
+        if (i < 0 || list[i].keyHash !== key) throw new Error('denied');
+        list[i] = Object.assign({}, list[i], { name: d.name, body: d.body, color: d.color });
         persist(); applyLetters(list.slice());
       }
     };
@@ -731,18 +753,38 @@ async function initStore() {
     if (!signing) signing = A.signInAnonymously(auth).then((c) => c.user).finally(() => { signing = null; });
     return signing;
   };
+  const denied = (e) => (e && e.code === 'permission-denied') ? new Error('denied') : e;
   store = {
     demo: false,
-    uid: () => (auth.currentUser ? auth.currentUser.uid : null),
-    save: async (d) => {
-      const user = await ensureAuth();
-      const mine = LETTERS.find((l) => l.id === user.uid);
-      const data = { name: d.name, body: d.body, color: d.color,
-        createdAt: mine && mine.createdAt ? mine.createdAt : F.serverTimestamp(), updatedAt: F.serverTimestamp() };
-      await F.setDoc(F.doc(db, 'letters', user.uid), data);
+    create: async (d) => {
+      await ensureAuth();
+      const id = F.doc(F.collection(db, 'letters')).id;
+      const key = await keyOf(id, d.password);
+      const b = F.writeBatch(db);
+      b.set(F.doc(db, 'letters', id), { name: d.name, body: d.body, color: d.color, createdAt: F.serverTimestamp(), updatedAt: F.serverTimestamp() });
+      b.set(F.doc(db, 'secrets', id), { keyHash: key, proofAt: F.serverTimestamp() });
+      await b.commit();
+      return id;
+    },
+    unlock: async (id, pw) => {
+      await ensureAuth();
+      const key = await keyOf(id, pw);
+      const b = F.writeBatch(db);
+      b.update(F.doc(db, 'secrets', id), { proof: key, proofAt: F.serverTimestamp() });
+      try { await b.commit(); } catch (e) { throw denied(e); }
+      return key;
+    },
+    update: async (id, d, key) => {
+      await ensureAuth();
+      const mine = LETTERS.find((l) => l.id === id);
+      const b = F.writeBatch(db);
+      b.update(F.doc(db, 'secrets', id), { proof: key, proofAt: F.serverTimestamp() });
+      b.set(F.doc(db, 'letters', id), { name: d.name, body: d.body, color: d.color,
+        createdAt: mine && mine.createdAt ? mine.createdAt : F.serverTimestamp(), updatedAt: F.serverTimestamp() });
+      try { await b.commit(); } catch (e) { throw denied(e); }
     }
   };
-  ensureAuth().then(() => applyLetters(LETTERS)).catch((e) => console.warn('anonymous sign-in failed', e));
+  ensureAuth().catch((e) => console.warn('anonymous sign-in failed', e));
   F.onSnapshot(F.query(F.collection(db, 'letters'), F.orderBy('createdAt')),
     (snap) => applyLetters(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))),
     (err) => { console.warn(err); STATUS.loading = false; if (app) app.setState({}); });
@@ -750,8 +792,9 @@ async function initStore() {
 
 /* ---- write window ---- */
 const $id = (i) => document.getElementById(i);
-const dlg = $id('wdlg'), fName = $id('wname'), fBody = $id('wbody'), fErr = $id('werr'), bSave = $id('wsave');
+const dlg = $id('wdlg'), fName = $id('wname'), fBody = $id('wbody'), fPw = $id('wpw'), fErr = $id('werr'), bSave = $id('wsave');
 let pickedColor = COLORS[0];
+let mode = 'new', editId = null, editKey = null;
 const sw = $id('wsw');
 COLORS.forEach((c) => {
   const b = document.createElement('button');
@@ -770,44 +813,82 @@ function refreshPreview() {
 }
 fName.addEventListener('input', refreshPreview);
 fBody.addEventListener('input', refreshPreview);
-function closeWrite() { dlg.classList.remove('on'); fErr.textContent = ''; }
+function closeWrite() { dlg.classList.remove('on'); fErr.textContent = ''; editKey = null; fPw.value = ''; }
 $id('wcancel').addEventListener('click', closeWrite);
 $id('wcancelTop').addEventListener('click', closeWrite);
 dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeWrite(); });
-window.openWrite = function () {
-  const uid = store && store.uid();
-  const mine = uid ? LETTERS.find((l) => l.id === uid) : null;
-  fName.value = mine ? String(mine.name || '') : '';
-  fBody.value = mine ? String(mine.body || '') : '';
-  setColor((mine && validColor(mine.color)) || COLORS[TAPES.length % COLORS.length]);
-  $id('wtitle').textContent = mine ? '내 테이프 고치기' : '내 테이프 만들기';
-  $id('wnote').textContent = (store && store.demo)
-    ? '미리보기 모드예요. 여기서 쓴 편지는 이 브라우저에만 저장돼요.'
-    : '이름과 편지를 적으면 테이프가 만들어져 TV에서 바로 재생돼요. 한 사람당 편지 하나이고, 같은 기기에서 다시 열면 고칠 수 있어요.';
+function show(m) {
+  mode = m;
+  const form = $id('wform'), pwf = $id('wpwf');
+  form.classList.toggle('whide', m === 'unlock');
+  pwf.classList.toggle('whide', m === 'edit');
   fErr.textContent = '';
-  bSave.disabled = false; bSave.textContent = '테이프 넣기 ▶';
-  refreshPreview();
-  dlg.classList.add('on');
-  dlg.scrollTop = 0;
+  bSave.disabled = false;
+  if (m === 'new') {
+    $id('wtitle').textContent = '내 테이프 만들기';
+    $id('wnote').textContent = (store && store.demo) ? '미리보기 모드예요. 여기서 쓴 편지는 이 브라우저에만 저장돼요.'
+      : '이름과 편지를 적으면 테이프가 만들어져 TV에서 바로 재생돼요. 나중에 고치려면 비밀번호가 필요해요.';
+    $id('wpwlbl').textContent = '비밀번호 (편지를 고칠 때 필요해요, 4자 이상)';
+    fPw.autocomplete = 'new-password';
+    bSave.textContent = '테이프 넣기 ▶';
+  } else if (m === 'unlock') {
+    $id('wtitle').textContent = '편지 고치기';
+    $id('wnote').textContent = (store && store.demo) ? '미리보기 모드의 샘플 편지 비밀번호는 0000이에요.' : '편지를 쓸 때 정한 비밀번호를 넣어 주세요.';
+    $id('wpwlbl').textContent = '비밀번호';
+    fPw.autocomplete = 'current-password';
+    bSave.textContent = '확인';
+  } else {
+    $id('wtitle').textContent = '편지 고치기';
+    $id('wnote').textContent = '비밀번호가 맞아요. 이름, 색, 편지를 고쳐 주세요.';
+    bSave.textContent = '고쳐서 넣기 ▶';
+  }
+}
+window.openWrite = function () {
+  editId = null; editKey = null;
+  fName.value = ''; fBody.value = ''; fPw.value = '';
+  setColor(COLORS[TAPES.length % COLORS.length]);
+  show('new'); refreshPreview();
+  dlg.classList.add('on'); dlg.scrollTop = 0;
   setTimeout(() => fName.focus(), 50);
 };
+window.openEdit = function (id) {
+  const t = TAPES.find((x) => x.id === id);
+  if (!t) return;
+  editId = id; editKey = null;
+  fName.value = t.name; fBody.value = t.body; fPw.value = '';
+  setColor(t.color);
+  show('unlock'); refreshPreview();
+  dlg.classList.add('on'); dlg.scrollTop = 0;
+  setTimeout(() => fPw.focus(), 50);
+};
+const fail = (e) => {
+  console.warn(e);
+  fErr.textContent = (e && e.message === 'denied') ? '비밀번호가 맞지 않아요.' : '저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
+  bSave.disabled = false; bSave.textContent = mode === 'new' ? '테이프 넣기 ▶' : mode === 'unlock' ? '확인' : '고쳐서 넣기 ▶';
+};
 bSave.addEventListener('click', async () => {
+  fErr.textContent = '';
+  if (mode === 'unlock') {
+    if (!fPw.value) { fErr.textContent = '비밀번호를 넣어 주세요.'; fPw.focus(); return; }
+    bSave.disabled = true; bSave.textContent = '확인하는 중…';
+    try { editKey = await store.unlock(editId, fPw.value); } catch (e) { fail(e); return; }
+    fPw.value = ''; show('edit'); setTimeout(() => fBody.focus(), 50);
+    return;
+  }
   const name = fName.value.trim(), body = fBody.value.trim();
   if (!name) { fErr.textContent = '이름을 적어 주세요.'; fName.focus(); return; }
   if (!body) { fErr.textContent = '편지 내용을 적어 주세요.'; fBody.focus(); return; }
-  bSave.disabled = true; bSave.textContent = '테이프에 넣는 중…'; fErr.textContent = '';
+  if (mode === 'new' && fPw.value.length < 4) { fErr.textContent = '비밀번호를 4자 이상 정해 주세요.'; fPw.focus(); return; }
+  bSave.disabled = true; bSave.textContent = '테이프에 넣는 중…';
+  let id;
   try {
-    await store.save({ name: name, body: body, color: pickedColor });
-  } catch (e) {
-    console.warn(e);
-    fErr.textContent = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
-    bSave.disabled = false; bSave.textContent = '테이프 넣기 ▶';
-    return;
-  }
+    if (mode === 'new') id = await store.create({ name: name, body: body, color: pickedColor, password: fPw.value });
+    else { id = editId; await store.update(id, { name: name, body: body, color: pickedColor }, editKey); }
+  } catch (e) { fail(e); return; }
   closeWrite();
   try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
   await wait(350);
-  app.playFresh(store.uid());
+  app.playFresh(id, body);
 });
 
 /* ---- start ---- */

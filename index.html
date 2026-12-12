@@ -281,12 +281,12 @@ textarea.winput{min-height:230px;resize:vertical;line-height:1.6;font-family:'Ga
 <h2 style="margin:0;font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:clamp(28px,5vw,42px);color:#f6edd0">모두의 편지</h2>
 <button type="button" class="wclose" onClick="{{ closeWall }}">닫기 ✕</button>
 </div>
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:22px">
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:22px;align-items:start">
 <sc-for list="{{ walls }}" as="w" hint-placeholder-count="8">
 <button type="button" class="wcard" onClick="{{ w.open }}" aria-label="{{ w.name }}의 편지 테이프로 보기" style="--r:{{ w.rot }}deg;animation-delay:{{ w.delay }}s">
 <div style="height:10px;background:{{ w.color }}"></div>
 <div style="padding:4px 16px 0;font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:26px;line-height:1.1">{{ w.name }}</div>
-<div style="padding:0 16px;font-size:14px;line-height:1.65;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;color:#4a3d2e">{{ w.preview }}</div>
+<div style="padding:0 16px;font-size:14px;line-height:1.65;white-space:pre-wrap;word-break:break-word;color:#4a3d2e">{{ w.preview }}</div>
 <div style="margin-top:auto;padding:0 16px;font:12px 'VT323',monospace;font-size:16px;color:#8a7a62">▶ 테이프로 보기</div>
 </button>
 </sc-for>
@@ -754,6 +754,7 @@ async function initStore() {
     return signing;
   };
   const denied = (e) => (e && e.code === 'permission-denied') ? new Error('denied') : e;
+  const wrapCreate = (e) => denied(e);
   store = {
     demo: false,
     create: async (d) => {
@@ -763,7 +764,7 @@ async function initStore() {
       const b = F.writeBatch(db);
       b.set(F.doc(db, 'letters', id), { name: d.name, body: d.body, color: d.color, createdAt: F.serverTimestamp(), updatedAt: F.serverTimestamp() });
       b.set(F.doc(db, 'secrets', id), { keyHash: key, proofAt: F.serverTimestamp() });
-      await b.commit();
+      try { await b.commit(); } catch (e) { throw wrapCreate(e); }
       return id;
     },
     unlock: async (id, pw) => {
@@ -863,7 +864,16 @@ window.openEdit = function (id) {
 };
 const fail = (e) => {
   console.warn(e);
-  fErr.textContent = (e && e.message === 'denied') ? '비밀번호가 맞지 않아요.' : '저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.';
+  const code = (e && (e.code || e.message)) || 'unknown';
+  let msg;
+  if (e && e.message === 'denied') msg = mode === 'new' ? '저장이 거절됐어요. Firestore Rules가 새 규칙으로 게시됐는지 확인해 주세요. (permission-denied)' : '비밀번호가 맞지 않아요.';
+  else if (!store) msg = 'Firebase를 불러오지 못했어요. 인터넷 연결이나 차단 프로그램을 확인해 주세요.';
+  else if (/operation-not-allowed|admin-restricted/.test(code)) msg = 'Firebase에서 Anonymous(익명) 로그인이 꺼져 있어요. Authentication > Sign-in method에서 켜 주세요. (' + code + ')';
+  else if (/api-key|invalid-api-key/.test(code)) msg = 'apiKey 값이 맞지 않아요. index.html 맨 위 설정 값을 확인해 주세요. (' + code + ')';
+  else if (/not-found|unavailable|failed-precondition/.test(code)) msg = 'Firestore 데이터베이스에 연결하지 못했어요. Firestore를 만들었는지 확인해 주세요. (' + code + ')';
+  else if (/permission-denied/.test(code)) msg = '저장이 거절됐어요. Firestore Rules를 확인해 주세요. (' + code + ')';
+  else msg = '저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요. (' + code + ')';
+  fErr.textContent = msg;
   bSave.disabled = false; bSave.textContent = mode === 'new' ? '테이프 넣기 ▶' : mode === 'unlock' ? '확인' : '고쳐서 넣기 ▶';
 };
 bSave.addEventListener('click', async () => {

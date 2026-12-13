@@ -172,7 +172,7 @@ textarea.winput{min-height:230px;resize:vertical;line-height:1.6;font-family:'Ga
 
 <sc-if value="{{ isPlay }}" hint-placeholder-val="{{ false }}">
 <div class="play-layer" style="position:absolute;inset:0;background:#0c1210">
-<div data-role="letter" class="letter {{ caret }}" style="position:absolute;top:18%;left:9%;right:8%;bottom:8%;overflow-y:auto;font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:max(3.3cqw,17px);line-height:1.38;color:#f6edd0;white-space:pre-wrap;text-shadow:0 0 6px rgba(255,236,190,.45),1.5px 0 0 rgba(255,60,60,.38),-1.5px 0 0 rgba(60,120,255,.38)">{{ shown }}</div>
+<div data-role="letter" class="letter {{ caret }}" style="position:absolute;top:18%;left:9%;right:8%;bottom:8%;overflow-y:auto;font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:max(3.3cqw,17px);line-height:1.38;color:#f6edd0;white-space:pre-wrap;text-shadow:0 0 6px rgba(255,236,190,.45),1.5px 0 0 rgba(255,60,60,.38),-1.5px 0 0 rgba(60,120,255,.38)">{{ shownMain }}<span style="font-family:'Nanum Pen Script','Gaegu','Noto Sans KR',sans-serif;font-weight:400;font-size:1.45em;line-height:1">{{ shownSig }}</span></div>
 </div>
 </sc-if>
 
@@ -285,7 +285,7 @@ textarea.winput{min-height:230px;resize:vertical;line-height:1.6;font-family:'Ga
 <sc-for list="{{ walls }}" as="w" hint-placeholder-count="8">
 <button type="button" class="wcard" onClick="{{ w.open }}" aria-label="{{ w.name }}의 편지 테이프로 보기" style="--r:{{ w.rot }}deg;animation-delay:{{ w.delay }}s">
 <div style="height:10px;background:{{ w.color }}"></div>
-<div style="padding:4px 16px 0;font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:26px;line-height:1.1">{{ w.name }}</div>
+<div style="padding:4px 16px 0;font-family:'Nanum Pen Script','Gaegu','Noto Sans KR',sans-serif;font-weight:400;font-size:34px;line-height:1.1">{{ w.name }}</div>
 <div style="padding:0 16px;font-size:14px;line-height:1.65;white-space:pre-wrap;word-break:break-word;color:#4a3d2e">{{ w.preview }}</div>
 <div style="margin-top:auto;padding:0 16px;font:12px 'VT323',monospace;font-size:16px;color:#8a7a62">▶ 테이프로 보기</div>
 </button>
@@ -645,6 +645,9 @@ class Component extends DCLogic {
     const cur = TAPES.find((t) => t.id === s.cur) || null;
     const typing = !!cur && s.screen === 'play' && s.typed < cur.full.length;
     const shown = cur && s.screen === 'play' ? cur.full.slice(0, s.typed) : '';
+    const sigAt = shown.lastIndexOf('\n\nFrom. ');
+    const shownMain = sigAt < 0 ? shown : shown.slice(0, sigAt + 2);
+    const shownSig = sigAt < 0 ? '' : shown.slice(sigAt + 2);
     const pad = (n) => String(n).padStart(2, '0');
     const sec = Math.floor(s.typed * 0.06);
     const counter = cur && s.loaded ? '0:' + pad(Math.floor(sec / 60)) + ':' + pad(sec % 60) : '-:--:--';
@@ -673,6 +676,8 @@ class Component extends DCLogic {
       isLoaded: !!(cur && s.loaded),
       noTape: !(cur && s.loaded),
       shown: shown,
+      shownMain: shownMain,
+      shownSig: shownSig,
       caret: typing ? 'caret' : '',
       counter: counter,
       ledText: ledText,

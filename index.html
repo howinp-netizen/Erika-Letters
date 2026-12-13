@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>떠나는 친구에게 보내는 비디오 편지</title>
-<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&family=VT323&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700&family=VT323&display=swap" rel="stylesheet">
 <style>
 body{margin:0;background:#17120f}
 @media (orientation:landscape) and (max-height:560px){
@@ -26,7 +26,7 @@ body{margin:0;background:#17120f}
 .spines{display:grid !important;grid-template-columns:minmax(0,1fr);gap:5px !important;padding:7px !important;align-content:start;max-height:calc(100vh - 80px);overflow-y:auto}
 .spine{height:44px !important;padding:0 6px !important;gap:6px !important}
 .spinelabel{height:34px !important;padding:5px 8px 0 !important}
-.spinename{font-size:18px !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.spinename{font-size:25px !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .spinelabel{min-width:0}
 .spinelabel{padding:5px 4px 0 !important}
 }
@@ -108,7 +108,7 @@ textarea.winput{min-height:230px;resize:vertical;line-height:1.6;font-family:'Ga
 .wprev{position:relative;height:46px;background:#17171a;border-radius:3px;padding:0 10px;display:flex;align-items:center;gap:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 2px 0 rgba(0,0,0,.55)}
 .wprev .lab{position:relative;flex:1 1 auto;height:32px;background:#efe6cf;border-radius:2px;overflow:hidden;display:flex;align-items:center;padding:4px 12px 0}
 .wprev .lab i{position:absolute;left:0;right:0;top:0;height:5px}
-.wprev .lab span{font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:22px;line-height:1;color:#1a1a1a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wprev .lab span{font-family:'Nanum Pen Script','Gaegu','Noto Sans KR',sans-serif;font-weight:400;font-size:27px;line-height:1;color:#1a1a1a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wprev small{font-family:'VT323',monospace;font-size:15px;color:#9a9aa2;letter-spacing:.1em}
 .wbtn{all:unset;cursor:pointer;box-sizing:border-box;text-align:center;padding:13px 22px;border-radius:999px;font:700 16px 'Noto Sans KR',sans-serif}
 .wbtn.pri{background:#d9a441;color:#2a1c0a}.wbtn.pri:hover{background:#e8b552}
@@ -234,7 +234,7 @@ textarea.winput{min-height:230px;resize:vertical;line-height:1.6;font-family:'Ga
 <span class="spine-vhs" style="font-family:'VT323',monospace;font-size:15px;letter-spacing:.1em;color:#9a9aa2">VHS</span>
 <div class="spinelabel" style="position:relative;flex:1 1 auto;height:32px;background:#efe6cf;border-radius:2px;overflow:hidden;display:flex;align-items:center;padding:4px 12px 0">
 <div style="position:absolute;left:0;right:0;top:0;height:5px;background:{{ t.color }}"></div>
-<span class="spinename" style="font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:22px;line-height:1;color:#1a1a1a">{{ t.name }}</span>
+<span class="spinename" style="font-family:'Nanum Pen Script','Gaegu','Noto Sans KR',sans-serif;font-weight:400;font-size:22px;line-height:1;color:#1a1a1a">{{ t.name }}</span>
 </div>
 <span class="spine-t" style="font-family:'VT323',monospace;font-size:15px;color:#9a9aa2">T-120</span>
 </div>
@@ -255,7 +255,7 @@ textarea.winput{min-height:230px;resize:vertical;line-height:1.6;font-family:'Ga
 <span class="spine-vhs" style="font-family:'VT323',monospace;font-size:15px;letter-spacing:.1em;color:#9a9aa2">VHS</span>
 <div class="spinelabel" style="position:relative;flex:1 1 auto;height:32px;background:#efe6cf;border-radius:2px;overflow:hidden;display:flex;align-items:center;padding:4px 12px 0">
 <div style="position:absolute;left:0;right:0;top:0;height:5px;background:{{ fly.color }}"></div>
-<span class="spinename" style="font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:22px;line-height:1;color:#1a1a1a">{{ fly.name }}</span>
+<span class="spinename" style="font-family:'Nanum Pen Script','Gaegu','Noto Sans KR',sans-serif;font-weight:400;font-size:22px;line-height:1;color:#1a1a1a">{{ fly.name }}</span>
 </div>
 <span class="spine-t" style="font-family:'VT323',monospace;font-size:15px;color:#9a9aa2">T-120</span>
 </div>
@@ -263,7 +263,7 @@ textarea.winput{min-height:230px;resize:vertical;line-height:1.6;font-family:'Ga
 <div data-role="fly-front" style="position:absolute;left:50%;top:50%;width:{{ fly.fw }}px;height:{{ fly.fh }}px;margin-left:{{ fly.mx }}px;margin-top:{{ fly.my }}px;container-type:inline-size;transform:perspective(900px) rotateX(90deg);backface-visibility:hidden;background:#17171a;border-radius:6px;box-shadow:inset 0 2px 0 rgba(255,255,255,.14)">
 <div style="position:absolute;left:6%;right:6%;top:8%;height:50%;background:#efe6cf;border-radius:3px;overflow:hidden;display:flex;align-items:center;justify-content:center;padding-top:5%;box-sizing:border-box">
 <div style="position:absolute;left:0;right:0;top:0;height:14%;background:{{ fly.color }}"></div>
-<span style="font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:11cqw;line-height:1;color:#1a1a1a">{{ fly.name }}</span>
+<span style="font-family:'Nanum Pen Script','Gaegu','Noto Sans KR',sans-serif;font-weight:400;font-size:13cqw;line-height:1;color:#1a1a1a">{{ fly.name }}</span>
 </div>
 <div style="position:absolute;left:20%;right:20%;bottom:9%;height:24%;background:#0b0b0c;border-radius:4px;display:flex;align-items:center;justify-content:space-around;padding:0 12%;box-sizing:border-box">
 <div style="width:34%;aspect-ratio:1;border-radius:50%;background:#d8d8dc;box-shadow:inset 0 0 0 20% #444"></div>

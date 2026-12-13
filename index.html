@@ -135,7 +135,7 @@ textarea.winput{min-height:230px;resize:vertical;line-height:1.6;font-family:'Ga
 <div class="hdr" style="display:flex;flex-direction:column;gap:10px">
 <h1 style="margin:0;font-family:'Gaegu','Noto Sans KR',sans-serif;font-weight:700;font-size:clamp(42px,7vw,68px);line-height:1.05;color:#f6edd0">{{ toName }}에게</h1>
 <p class="hdr-sub" style="margin:0;font-size:17px;line-height:1.6;color:#cdbf9e;max-width:560px;text-wrap:pretty">친구들이 남긴 말을 비디오 테이프에 담았어요. 이름이 적힌 테이프를 하나 골라 틀어보세요.</p>
-<div class="hbtns" style="display:flex;flex-wrap:wrap;gap:10px"><button type="button" class="wallbtn wallbtn-main" onClick="{{ openWrite }}" aria-label="내 편지 쓰기"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75z" fill="currentColor"></path></svg>{{ writeLabel }}</button><button type="button" class="wallbtn" onClick="{{ openWall }}" aria-label="모든 편지 한눈에 보기"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z" fill="currentColor"></path></svg>전체 편지 한눈에 보기</button><sc-if value="{{ canEdit }}" hint-placeholder-val="{{ false }}"><button type="button" class="wallbtn" onClick="{{ openEdit }}" aria-label="지금 보는 편지 고치기">이 편지 고치기</button></sc-if></div>
+<div class="hbtns" style="display:flex;flex-wrap:wrap;gap:10px"><button type="button" class="wallbtn wallbtn-main" onClick="{{ openWrite }}" aria-label="내 편지 쓰기"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75z" fill="currentColor"></path></svg>{{ writeLabel }}</button><button type="button" class="wallbtn" onClick="{{ openWall }}" aria-label="모든 편지 한눈에 보기"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z" fill="currentColor"></path></svg>전체 편지 한눈에 보기</button><sc-if value="{{ canEdit }}" hint-placeholder-val="{{ false }}"><button type="button" class="wallbtn" onClick="{{ openEdit }}" aria-label="지금 보는 편지 고치기">이 편지 고치기</button></sc-if><button type="button" class="wallbtn" onClick="{{ openPhotos }}" aria-label="사진 영상 보기">사진 영상 보기</button></div>
 </div>
 
 <div class="stage" data-role="stage" style="position:relative;display:flex;flex-wrap:wrap;gap:48px;align-items:flex-end;justify-content:center;margin-top:40px">
@@ -331,6 +331,10 @@ window.APP_CONFIG = {
     authDomain: 'erika-letters.firebaseapp.com',
     projectId: 'erika-letters',
     appId: '1:239526308973:web:40aecdf4b8304bcbd0e364'
+  },
+  photos: {                         // 사진 영상 설정
+    folder: 'photos',                // 사진을 넣은 폴더 이름
+    seconds: 3                       // 자동으로 넘어가는 간격(초)
   }
 };
 /* apiKey 칸을 YOUR_API_KEY 로 바꿔 두면 "미리보기 모드"로 열려요 (이 브라우저에만 저장) */
@@ -662,6 +666,7 @@ class Component extends DCLogic {
       canEdit: !!(cur && s.loaded),
       openEdit: () => window.openEdit && cur && window.openEdit(cur.id),
       openWrite: () => window.openWrite && window.openWrite(),
+      openPhotos: () => window.openPhotos && window.openPhotos(),
       wallOpen: s.wall,
       openWall: () => this.openWall(),
       closeWall: () => this.closeWall(),
@@ -693,6 +698,248 @@ class Component extends DCLogic {
     };
   }
 }
+/* ===== 사진 영상 (3초 슬라이드 / 스와이프 / 화살표 / 크게 보기 / 전체 보기) ===== */
+(function () {
+  const CFG = (window.APP_CONFIG && window.APP_CONFIG.photos) || {};
+  const FOLDER = (CFG.folder || 'photos').replace(/^\/+|\/+$/g, '');
+  const SECS = CFG.seconds || 3;
+  const IMG_RE = /\.(jpe?g|png|webp|gif|avif)$/i;
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let list = null, loading = null, idx = 0, playing = true, timer = 0, root, els = {}, gridBuilt = false, lastFocus = null;
+
+  const css = `
+.pv{position:fixed;inset:0;z-index:90;display:none;flex-direction:column;background:#0d0a08;color:#efe6cf;font-family:'Noto Sans KR',sans-serif;-webkit-tap-highlight-color:transparent}
+.pv.on{display:flex;animation:wallIn .25s ease both}
+.pv *{box-sizing:border-box}
+.pv button{font:inherit;color:inherit;cursor:pointer}
+.pv-top{display:flex;align-items:center;gap:8px;padding:12px 14px;flex:none}
+.pv-title{flex:1;min-width:0;font:400 30px/1 'Nanum Pen Script','Gaegu','Noto Sans KR',sans-serif;color:#f6edd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;height:44px;padding:0 12px;border-radius:10px;border:1.5px solid #6b5538;background:#241c14;font-size:15px;font-weight:500}
+.pv-btn:hover{background:#33271b}
+.pv-btn svg{width:20px;height:20px;fill:currentColor;flex:none}
+.pv-btn:focus-visible,.pv-arrow:focus-visible,.pv-cell:focus-visible{outline:3px solid #ffd76a;outline-offset:2px}
+.pv-stagewrap{flex:1;min-height:0;display:flex;padding:4px 14px 14px}
+.pv-stage{position:relative;flex:1;min-width:0;border-radius:16px;overflow:hidden;background:#000;border:9px solid #2d241c;box-shadow:0 0 0 2px #0a0705,0 14px 40px rgba(0,0,0,.6),inset 0 0 40px rgba(0,0,0,.7);touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.pv-bg{position:absolute;inset:-20px;background-size:cover;background-position:center;filter:blur(26px) brightness(.45);transition:background-image .4s}
+.pv-img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .45s ease,transform .45s ease;cursor:zoom-in;-webkit-user-drag:none}
+.pv-img.cur{opacity:1;transform:none}
+.pv-img.fromR{transform:translateX(5%)}.pv-img.fromL{transform:translateX(-5%)}
+.pv-scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.14) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+.pv-osd{position:absolute;left:14px;right:14px;top:10px;display:flex;justify-content:space-between;pointer-events:none;font:400 26px/1 'VT323',monospace;color:#fff;text-shadow:0 0 6px rgba(255,255,255,.7),2px 0 rgba(255,0,60,.5),-2px 0 rgba(0,170,255,.5)}
+.pv-arrow{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:64px;border-radius:12px;border:1.5px solid rgba(255,255,255,.35);background:rgba(20,14,9,.55);display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);z-index:3}
+.pv-arrow:hover{background:rgba(20,14,9,.8)}
+.pv-arrow svg{width:26px;height:26px;fill:#fff}
+.pv-prev{left:10px}.pv-next{right:10px}
+.pv-bar{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(255,255,255,.18);z-index:3}
+.pv-fill{height:100%;width:0;background:#d9a441}
+.pv-fill.run{animation:pvfill var(--pvs,3s) linear forwards}
+.pv-fill.paused{animation-play-state:paused}
+@keyframes pvfill{from{width:0}to{width:100%}}
+.pv-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;line-height:1.7;font-size:16px;color:#cdbf9e;z-index:2}
+.pv-msg b{color:#f6edd0}
+.pv-grid,.pv-lb{position:absolute;inset:0;display:none;flex-direction:column;background:#0a0705}
+.pv-grid{z-index:5}.pv-lb{z-index:7;background:#000}
+.pv-grid.on,.pv-lb.on{display:flex}
+.pv-gscroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 14px 24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;align-content:start}
+.pv-cell{position:relative;aspect-ratio:1;border:0;padding:0;background:#241c14;border-radius:6px;overflow:hidden}
+.pv-cell img{width:100%;height:100%;object-fit:cover;display:block}
+.pv-cell.cur{outline:3px solid #d9a441;outline-offset:-3px}
+.pv-cell span{position:absolute;left:4px;bottom:2px;font:400 16px/1 'VT323',monospace;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}
+.pv-lbstage{position:relative;flex:1;min-height:0;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.pv-lbstage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-drag:none}
+.pv-lbcount{font:400 26px/1 'VT323',monospace;color:#fff;text-shadow:0 0 6px rgba(255,255,255,.5);padding:0 6px}
+@media (orientation:landscape) and (max-height:560px){.pv-top{padding:6px 12px}.pv-btn{height:38px}.pv-title{font-size:26px}.pv-stagewrap{padding:2px 12px 10px}.pv-stage{border-width:6px}.pv-arrow{height:54px}}
+@media (prefers-reduced-motion:reduce){.pv-img,.pv-img.fromR,.pv-img.fromL{transition:none;transform:none}.pv.on{animation:none}}
+`;
+  const svg = {
+    prev: '<svg viewBox="0 0 24 24"><path d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z"/></svg>',
+    next: '<svg viewBox="0 0 24 24"><path d="M8.6 5.4 10 4l8 8-8 8-1.4-1.4 6.6-6.6z"/></svg>',
+    play: '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>',
+    grid: '<svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/></svg>',
+    close: '<svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6z"/></svg>'
+  };
+
+  const pad = (n, w) => String(n).padStart(w || 3, '0');
+  const url = (name) => FOLDER + '/' + encodeURIComponent(name);
+
+  function loadList() {
+    if (list) return Promise.resolve(list);
+    if (loading) return loading;
+    const clean = (arr) => arr.filter((n) => typeof n === 'string' && IMG_RE.test(n))
+      .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    const viaApi = () => {
+      const host = location.hostname, m = host.match(/^([^.]+)\.github\.io$/i);
+      const owner = CFG.owner || (m && m[1]);
+      const repo = CFG.repo || (m && location.pathname.split('/')[1]);
+      if (!owner || !repo) return Promise.reject(new Error('no repo'));
+      return fetch('https://api.github.com/repos/' + owner + '/' + repo + '/contents/' + FOLDER, { headers: { Accept: 'application/vnd.github+json' } })
+        .then((r) => { if (!r.ok) throw new Error('api ' + r.status); return r.json(); })
+        .then((j) => clean(j.filter((f) => f.type === 'file').map((f) => f.name)));
+    };
+    const viaManifest = () => fetch(FOLDER + '/photos.json', { cache: 'no-cache' })
+      .then((r) => { if (!r.ok) throw new Error('manifest ' + r.status); return r.json(); }).then((j) => clean(j));
+    loading = viaApi().catch(() => viaManifest()).then((l) => { list = l; return l; }, () => { list = []; return list; });
+    return loading;
+  }
+
+  function build() {
+    const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+    root = document.createElement('div'); root.className = 'pv'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', '사진 영상');
+    root.innerHTML =
+      '<div class="pv-top"><div class="pv-title"></div>' +
+      '<button type="button" class="pv-btn" data-a="grid" aria-label="모든 사진 한꺼번에 보기">' + svg.grid + '<span>전체 사진</span></button>' +
+      '<button type="button" class="pv-btn" data-a="toggle" aria-label="일시정지">' + svg.pause + '</button>' +
+      '<button type="button" class="pv-btn" data-a="close" aria-label="닫기">' + svg.close + '</button></div>' +
+      '<div class="pv-stagewrap"><div class="pv-stage">' +
+      '<div class="pv-bg"></div><img class="pv-img" alt=""><img class="pv-img" alt="">' +
+      '<div class="pv-scan"></div><div class="pv-osd"><span class="pv-st">▶ PLAY</span><span class="pv-ct"></span></div>' +
+      '<button type="button" class="pv-arrow pv-prev" data-a="prev" aria-label="이전 사진">' + svg.prev + '</button>' +
+      '<button type="button" class="pv-arrow pv-next" data-a="next" aria-label="다음 사진">' + svg.next + '</button>' +
+      '<div class="pv-bar"><div class="pv-fill"></div></div><div class="pv-msg"></div>' +
+      '<div class="pv-grid"><div class="pv-top"><div class="pv-title">모든 사진</div><button type="button" class="pv-btn" data-a="gridclose">' + svg.close + '<span>영상으로</span></button></div><div class="pv-gscroll"></div></div>' +
+      '<div class="pv-lb"><div class="pv-top"><div class="pv-lbcount"></div><div style="flex:1"></div><button type="button" class="pv-btn" data-a="lbclose">' + svg.close + '<span>닫기</span></button></div><div class="pv-lbstage"><img alt="">' +
+      '<button type="button" class="pv-arrow pv-prev" data-a="lbprev" aria-label="이전 사진">' + svg.prev + '</button><button type="button" class="pv-arrow pv-next" data-a="lbnext" aria-label="다음 사진">' + svg.next + '</button></div></div>' +
+      '</div></div>';
+    document.body.appendChild(root);
+    const q = (s) => root.querySelector(s);
+    els = { title: q('.pv-top .pv-title'), stage: q('.pv-stage'), bg: q('.pv-bg'), imgs: root.querySelectorAll('.pv-stage > .pv-img'), ct: q('.pv-ct'), st: q('.pv-st'),
+      fill: q('.pv-fill'), msg: q('.pv-msg'), toggle: q('[data-a=toggle]'), grid: q('.pv-grid'), gscroll: q('.pv-gscroll'), lb: q('.pv-lb'), lbimg: q('.pv-lbstage img'), lbstage: q('.pv-lbstage'), lbcount: q('.pv-lbcount') };
+    els.fill.style.setProperty('--pvs', SECS + 's');
+    els.title.textContent = ((window.APP_CONFIG && window.APP_CONFIG.toName) || '') + '의 사진';
+
+    root.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-a]'); if (!b) return;
+      const a = b.getAttribute('data-a');
+      if (a === 'close') close(); else if (a === 'toggle') setPlaying(!playing);
+      else if (a === 'prev') go(-1, true); else if (a === 'next') go(1, true);
+      else if (a === 'grid') openGrid(); else if (a === 'gridclose') closeGrid();
+      else if (a === 'lbclose') closeLb(); else if (a === 'lbprev') lbGo(-1); else if (a === 'lbnext') lbGo(1);
+    });
+    swipe(els.stage, (d) => go(d, true), () => { if (list && list.length) openLb(idx); }, (t) => !t.closest('button') && !els.grid.classList.contains('on') && !els.lb.classList.contains('on'));
+    swipe(els.lbstage, (d) => lbGo(d), null, (t) => !t.closest('button'));
+    document.addEventListener('keydown', (e) => {
+      if (!root.classList.contains('on')) return;
+      if (e.key === 'Escape') { if (els.lb.classList.contains('on')) closeLb(); else if (els.grid.classList.contains('on')) closeGrid(); else close(); }
+      else if (e.key === 'ArrowLeft') { els.lb.classList.contains('on') ? lbGo(-1) : go(-1, true); }
+      else if (e.key === 'ArrowRight') { els.lb.classList.contains('on') ? lbGo(1) : go(1, true); }
+      else if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); setPlaying(!playing); }
+    });
+    document.addEventListener('visibilitychange', () => { document.hidden ? stopTimer(true) : schedule(); });
+  }
+
+  /* 스와이프(좌우) + 탭 구분 */
+  function swipe(el, onSwipe, onTap, ok) {
+    let sx = 0, sy = 0, st = 0, on = false, id = null;
+    el.addEventListener('pointerdown', (e) => { if (e.button > 0 || !ok(e.target)) return; on = true; id = e.pointerId; sx = e.clientX; sy = e.clientY; st = Date.now(); });
+    const end = (e) => {
+      if (!on || e.pointerId !== id) return; on = false;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) onSwipe(dx < 0 ? 1 : -1);
+      else if (onTap && Math.abs(dx) < 10 && Math.abs(dy) < 10 && Date.now() - st < 600) onTap();
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', () => { on = false; });
+  }
+
+  function stopTimer(keepBar) {
+    clearTimeout(timer); timer = 0;
+    if (els.fill) { keepBar ? els.fill.classList.add('paused') : els.fill.classList.remove('run', 'paused'); }
+  }
+  function canRun() { return playing && root.classList.contains('on') && !document.hidden && list && list.length > 1 && !els.grid.classList.contains('on') && !els.lb.classList.contains('on'); }
+  function schedule(fresh) {
+    clearTimeout(timer); timer = 0;
+    if (!canRun()) { els.fill.classList.add('paused'); return; }
+    if (fresh) { els.fill.classList.remove('run', 'paused'); void els.fill.offsetWidth; }
+    els.fill.classList.add('run'); els.fill.classList.remove('paused');
+    const left = fresh ? SECS * 1000 : Math.max(200, (1 - (parseFloat(getComputedStyle(els.fill).width) / (els.fill.parentNode.clientWidth || 1))) * SECS * 1000);
+    timer = setTimeout(() => go(1, false), left);
+  }
+  function setPlaying(p) {
+    playing = p;
+    els.toggle.innerHTML = p ? svg.pause : svg.play; els.toggle.setAttribute('aria-label', p ? '일시정지' : '재생');
+    els.st.textContent = p ? '▶ PLAY' : '❚❚ PAUSE';
+    if (p) schedule(false); else { clearTimeout(timer); timer = 0; els.fill.classList.add('paused'); }
+  }
+
+  let front = 0;
+  function show(i, dir) {
+    const n = list.length; idx = ((i % n) + n) % n;
+    const next = els.imgs[1 - front], old = els.imgs[front];
+    const src = url(list[idx]);
+    next.className = 'pv-img ' + (reduce ? '' : dir > 0 ? 'fromR' : dir < 0 ? 'fromL' : '');
+    const apply = () => {
+      requestAnimationFrame(() => { next.classList.add('cur'); next.classList.remove('fromR', 'fromL'); old.classList.remove('cur'); });
+      front = 1 - front;
+      els.bg.style.backgroundImage = 'url("' + src + '")';
+      els.ct.textContent = pad(idx + 1) + ' / ' + pad(n);
+      next.alt = (idx + 1) + '번째 사진';
+      schedule(true);
+      [1, -1].forEach((d) => { const im = new Image(); im.src = url(list[(idx + d + n) % n]); });
+    };
+    stopTimer(false);
+    next.onload = apply; next.onerror = () => { if (n > 1) { list.splice(idx, 1); if (!list.length) return empty(); show(idx, dir || 1); } };
+    next.src = src;
+    if (next.complete && next.naturalWidth) { next.onload = null; apply(); }
+    if (els.lb.classList.contains('on')) lbShow();
+    updateGridCur();
+  }
+  function go(d, manual) { if (!list || !list.length) return; show(idx + d, d); }
+
+  function empty() {
+    els.msg.style.display = 'flex';
+    els.msg.innerHTML = '<div><b>아직 사진이 없어요.</b><br>GitHub 저장소의 <b>' + FOLDER + '</b> 폴더에 사진을 올리면<br>여기에 자동으로 나와요.</div>';
+    els.ct.textContent = '';
+    els.imgs.forEach((i) => i.classList.remove('cur'));
+    root.querySelectorAll('.pv-arrow,[data-a=grid],[data-a=toggle]').forEach((b) => { b.style.display = 'none'; });
+  }
+
+  function buildGrid() {
+    if (gridBuilt) return; gridBuilt = true;
+    const f = document.createDocumentFragment();
+    list.forEach((name, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'pv-cell'; b.setAttribute('aria-label', (i + 1) + '번째 사진 크게 보기');
+      const im = document.createElement('img'); im.loading = 'lazy'; im.decoding = 'async'; im.alt = ''; im.src = url(name);
+      const s = document.createElement('span'); s.textContent = pad(i + 1);
+      b.append(im, s); b.addEventListener('click', () => { idx = i; openLb(i); updateGridCur(); });
+      f.appendChild(b);
+    });
+    els.gscroll.appendChild(f);
+  }
+  function updateGridCur() { if (!gridBuilt) return; els.gscroll.querySelectorAll('.pv-cell').forEach((c, i) => c.classList.toggle('cur', i === idx)); }
+  function openGrid() { if (!list || !list.length) return; buildGrid(); els.grid.classList.add('on'); stopTimer(true); updateGridCur(); const c = els.gscroll.children[idx]; if (c) c.scrollIntoView({ block: 'center' }); }
+  function closeGrid() { els.grid.classList.remove('on'); schedule(false); }
+
+  function lbShow() { els.lbimg.src = url(list[idx]); els.lbimg.alt = (idx + 1) + '번째 사진'; els.lbcount.textContent = pad(idx + 1) + ' / ' + pad(list.length); }
+  function openLb(i) { idx = i; els.lb.classList.add('on'); stopTimer(true); lbShow(); const n = list.length; [1, -1].forEach((d) => { const im = new Image(); im.src = url(list[(idx + d + n) % n]); }); }
+  function lbGo(d) { const n = list.length; idx = (idx + d + n) % n; lbShow(); updateGridCur(); [1, -1].forEach((k) => { const im = new Image(); im.src = url(list[(idx + k + n) % n]); }); }
+  function closeLb() {
+    els.lb.classList.remove('on');
+    if (!els.grid.classList.contains('on')) show(idx, 0); /* 큰 화면에서 본 사진부터 영상 이어서 */
+  }
+
+  function open() {
+    if (!root) build();
+    lastFocus = document.activeElement;
+    root.classList.add('on'); document.body.style.overflow = 'hidden';
+    els.grid.classList.remove('on'); els.lb.classList.remove('on');
+    els.msg.style.display = 'flex'; els.msg.textContent = '필름 감는 중…';
+    playing = true; setPlaying(true);
+    loadList().then((l) => {
+      if (!root.classList.contains('on')) return;
+      if (!l.length) return empty();
+      els.msg.style.display = 'none';
+      idx = 0; show(0, 0);
+    });
+    setTimeout(() => { const c = root.querySelector('[data-a=close]'); c && c.focus(); }, 50);
+  }
+  function close() {
+    stopTimer(false); root.classList.remove('on'); document.body.style.overflow = '';
+    try { lastFocus && lastFocus.focus && lastFocus.focus(); } catch (e) {}
+  }
+  window.openPhotos = open;
+})();
+
 /* ---- data layer: Firebase (or local preview) ---- */
 const validColor = (c) => (typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c)) ? c : null;
 const demo = !CFG.firebase || !CFG.firebase.apiKey || /^YOUR_/.test(CFG.firebase.apiKey);

@@ -347,6 +347,7 @@ window.APP_CONFIG = {
     videoFolder: 'videos',           // 영상(mp4)을 넣은 폴더 이름
     music: 'music/bgm.mp3',          // 배경음악 파일 (파일이 없으면 음악 없이 나와요. 쓰지 않으려면 '' 로)
     musicVolume: 0.55,               // 배경음악 크기 (0 ~ 1)
+    musicDuck: 0.25,                 // 영상이 나올 때 배경음악을 이 비율로 줄여요 (0.25 = 4분의 1)
     seconds: 3                       // 사진이 자동으로 넘어가는 간격(초)
   }
 };
@@ -748,8 +749,9 @@ class Component extends DCLogic {
   const VFOLDER = (CFG.videoFolder || 'videos').replace(/^\/+|\/+$/g, '');
   const MUSIC = CFG.music === undefined ? 'music/bgm.mp3' : CFG.music;
   const BGM_VOL = CFG.musicVolume || 0.55;
+  const DUCK = CFG.musicDuck === undefined ? 0.25 : CFG.musicDuck;   // 영상이 나올 때 배경음악 볼륨 배율
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let paused = false, soundOn = true, needTap = false, hasBgm = false, bgmReady = null, vid = null, bgm = null, fadeT = 0, lbVideo = false, list = null, loading = null, idx = 0, stage = null, se = null, timer = 0, front = 0, ov = null, oe = {}, gridBuilt = false, lastFocus = null;
+  let paused = false, soundOn = true, needTap = false, gesture = false, fab = null, hasBgm = false, bgmReady = null, vid = null, bgm = null, fadeT = 0, lbVideo = false, list = null, loading = null, idx = 0, stage = null, se = null, timer = 0, front = 0, ov = null, oe = {}, gridBuilt = false, lastFocus = null;
 
   const css = `
 .ptv{position:absolute;inset:0;background:#000;overflow:hidden;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
@@ -763,6 +765,8 @@ class Component extends DCLogic {
 .ptv-tools{position:absolute;right:6%;bottom:5%;z-index:4;display:flex;gap:.5em}
 .ptv-tools .ptv-all{position:static}
 .ptv-snd{display:inline-flex;align-items:center;justify-content:center;width:2.4em;height:2.4em;border-radius:999px;border:1.5px solid rgba(255,255,255,.55);background:rgba(15,10,6,.62);color:#fff;font-size:max(3.2cqw,14px);cursor:pointer;backdrop-filter:blur(3px);padding:0}
+.ptv-fab{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:85;width:38px;height:38px;opacity:.9;border-radius:999px;border:1.5px solid rgba(239,230,207,.5);background:rgba(15,10,6,.72);color:#efe6cf;display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer;backdrop-filter:blur(3px)}
+.ptv-fab svg{width:20px;height:20px;fill:currentColor}.ptv-fab:focus-visible{outline:3px solid #ffd76a}
 .ptv-snd svg{width:1.3em;height:1.3em;fill:currentColor}.ptv-snd:focus-visible{outline:3px solid #ffd76a}
 .pv-cell .pvbadge{position:absolute;right:5px;top:5px;display:flex;align-items:center;gap:3px;background:rgba(0,0,0,.65);color:#fff;border-radius:999px;padding:2px 7px 2px 5px;font:500 12px/1.2 'Noto Sans KR',sans-serif}
 .pv-cell .pvbadge svg{width:12px;height:12px;fill:#fff}
@@ -842,10 +846,11 @@ class Component extends DCLogic {
     vid.addEventListener('ended', () => { if (stage && !paused && !overlayOn()) go(1); });
     vid.addEventListener('timeupdate', () => { if (se && isVid(cur()) && vid.duration) se.fill.style.width = (vid.currentTime / vid.duration * 100) + '%'; });
     vid.addEventListener('error', () => { const it = cur(); if (stage && isVid(it) && list.length > 1) { list.splice(idx, 1); show(idx, 1); } });
+    makeFab(); armGesture();
     bgm = new Audio(); bgm.loop = true; bgm.preload = 'auto'; bgm.volume = 0;
     bgmReady = !MUSIC ? Promise.resolve(false) : fetch(MUSIC, { method: 'HEAD' }).then((r) => {
       if (!r.ok) return false;
-      bgm.src = MUSIC; hasBgm = true; updateSnd(); return true;
+      bgm.src = MUSIC; hasBgm = true; updateSnd(); applyMedia(); return true;
     }).catch(() => false);
   }
   function fade(to, ms) {
@@ -864,18 +869,39 @@ class Component extends DCLogic {
       if (running) { vid.muted = !soundOn || needTap; const p = vid.play(); if (p && p.catch) p.catch(() => { if (!vid.muted) { vid.muted = true; needTap = true; updateSnd(); vid.play().catch(() => {}); } }); }
       else vid.pause();
     } else vid.pause();
-    const wantBgm = hasBgm && stage && !paused && soundOn && !needTap && !(isVid(it) && !overlayOn()) && !lbVideo;
+    /* 배경음악은 계속 흐르고, 영상이 나올 때만 볼륨을 낮춘다 */
+    const duck = (!!stage && isVid(it) && running) || lbVideo;
+    const wantBgm = hasBgm && soundOn && !needTap && !document.hidden;
     if (wantBgm) {
-      if (bgm.paused) { bgm.volume = 0; const p = bgm.play(); if (p && p.catch) p.catch(() => { needTap = true; updateSnd(); }); }
-      fade(BGM_VOL, 600);
+      if (bgm.paused) { bgm.volume = 0; const p = bgm.play(); if (p && p.catch) p.catch(() => { if (gesture) { needTap = true; updateSnd(); } }); }
+      fade(duck ? BGM_VOL * DUCK : BGM_VOL, duck ? 500 : 800);
     } else if (!bgm.paused) fade(0, 400);
   }
   function updateSnd() {
-    if (!se) return;
-    const has = hasBgm || (list || []).some(isVid);
-    se.snd.style.display = has ? '' : 'none';
-    const off = !soundOn || needTap;
-    se.snd.innerHTML = off ? svg.mute : svg.snd; se.snd.setAttribute('aria-label', off ? '소리 켜기' : '소리 끄기');
+    const off = !soundOn || needTap, ic = off ? svg.mute : svg.snd, lb = off ? '소리 켜기' : '소리 끄기';
+    if (se) {
+      const has = hasBgm || (list || []).some(isVid);
+      se.snd.style.display = has ? '' : 'none';
+      se.snd.innerHTML = ic; se.snd.setAttribute('aria-label', lb);
+    }
+    if (fab) { fab.style.display = hasBgm && !stage ? '' : 'none'; fab.innerHTML = ic; fab.setAttribute('aria-label', lb); }
+  }
+  function toggleSound() {
+    gesture = true;
+    if (needTap) { needTap = false; soundOn = true; } else soundOn = !soundOn;
+    if (vid) vid.muted = !soundOn; updateSnd(); applyMedia();
+  }
+  /* 화면 어디서든 첫 터치가 있으면 배경음악을 시작한다 (브라우저 규칙) */
+  function armGesture() {
+    const go1 = () => { if (gesture) return; gesture = true; ['click', 'touchend', 'keydown'].forEach((t) => document.removeEventListener(t, go1, true)); applyMedia(); };
+    ['click', 'touchend', 'keydown'].forEach((t) => document.addEventListener(t, go1, true));
+  }
+  function makeFab() {
+    if (fab) return;
+    addCss();
+    fab = document.createElement('button'); fab.type = 'button'; fab.className = 'ptv-fab'; fab.style.display = 'none';
+    fab.addEventListener('click', (e) => { e.stopPropagation(); toggleSound(); });
+    (document.body ? Promise.resolve() : new Promise((r) => document.addEventListener('DOMContentLoaded', r))).then(() => document.body.appendChild(fab));
   }
   /* 테이프를 누른 순간(손가락 터치) 호출 — 이때 소리 재생 허가를 받아 둔다 */
   function unlock() {
@@ -883,7 +909,6 @@ class Component extends DCLogic {
     try {
       const v = list && list.find(isVid);
       if (v) { vid.src = v.u; vid.muted = false; const p = vid.play(); if (p && p.then) p.then(() => vid.pause()).catch(() => {}); }
-      if (hasBgm && bgm.src) { const p = bgm.play(); if (p && p.then) p.then(() => bgm.pause()).catch(() => {}); }
     } catch (e) {}
   }
 
@@ -907,11 +932,7 @@ class Component extends DCLogic {
     se.root.insertBefore(vid, se.ct); vid.classList.remove('cur');
     se.fill.style.setProperty('--pvs', SECS + 's'); se.root.style.setProperty('--kb', (SECS + 0.9) + 's');
     se.all.addEventListener('click', (e) => { e.stopPropagation(); openGrid(); });
-    se.snd.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (needTap) { needTap = false; soundOn = true; } else soundOn = !soundOn;
-      if (vid) vid.muted = !soundOn; updateSnd(); applyMedia();
-    });
+    se.snd.addEventListener('click', (e) => { e.stopPropagation(); toggleSound(); });
     swipe(se.root, (d) => go(d), () => { if (list && list.length) openLb(idx); }, (t) => !t.closest('button'));
     const mine = el;
     updateSnd();
@@ -925,8 +946,7 @@ class Component extends DCLogic {
   function detach() {
     clearTimeout(timer); timer = 0;
     if (vid) { vid.pause(); }
-    if (bgm && !bgm.paused) fade(0, 300);
-    stage = null; se = null;
+    stage = null; se = null; updateSnd(); applyMedia();
   }
 
   function stopTimer() { clearTimeout(timer); timer = 0; if (se) { se.fill.classList.remove('run'); se.fill.style.animationPlayState = ''; } }

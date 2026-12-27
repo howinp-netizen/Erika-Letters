@@ -347,6 +347,7 @@ window.APP_CONFIG = {
     videoFolder: 'videos',           // 영상(mp4)을 넣은 폴더 이름
     music: 'music/bgm.mp3',          // 배경음악 파일 (파일이 없으면 음악 없이 나와요. 쓰지 않으려면 '' 로)
     musicVolume: 0.55,               // 배경음악 크기 (0 ~ 1)
+    musicTitle: 'Bo – Here and Now',  // 재생 중 화면에 보여줄 곡 이름 (안 보이게 하려면 '')
     musicDuck: 0.25,                 // 영상이 나올 때 배경음악을 이 비율로 줄여요 (0.25 = 4분의 1)
     seconds: 3                       // 사진이 자동으로 넘어가는 간격(초)
   }
@@ -749,6 +750,7 @@ class Component extends DCLogic {
   const VFOLDER = (CFG.videoFolder || 'videos').replace(/^\/+|\/+$/g, '');
   const MUSIC = CFG.music === undefined ? 'music/bgm.mp3' : CFG.music;
   const BGM_VOL = CFG.musicVolume || 0.55;
+  const TITLE = CFG.musicTitle || '';
   const DUCK = CFG.musicDuck === undefined ? 0.25 : CFG.musicDuck;   // 영상이 나올 때 배경음악 볼륨 배율
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let paused = false, soundOn = true, needTap = false, gesture = false, fab = null, hasBgm = false, bgmReady = null, vid = null, bgm = null, fadeT = 0, lbVideo = false, list = null, loading = null, idx = 0, stage = null, se = null, timer = 0, front = 0, ov = null, oe = {}, gridBuilt = false, lastFocus = null;
@@ -766,7 +768,10 @@ class Component extends DCLogic {
 .ptv-tools .ptv-all{position:static}
 .ptv-snd{display:inline-flex;align-items:center;justify-content:center;width:2.4em;height:2.4em;border-radius:999px;border:1.5px solid rgba(255,255,255,.55);background:rgba(15,10,6,.62);color:#fff;font-size:max(3.2cqw,14px);cursor:pointer;backdrop-filter:blur(3px);padding:0}
 .ptv-fab{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:85;width:38px;height:38px;opacity:.9;border-radius:999px;border:1.5px solid rgba(239,230,207,.5);background:rgba(15,10,6,.72);color:#efe6cf;display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer;backdrop-filter:blur(3px)}
-.ptv-fab svg{width:20px;height:20px;fill:currentColor}.ptv-fab:focus-visible{outline:3px solid #ffd76a}
+.ptv-fab.wide{width:auto;max-width:min(62vw,240px);padding:0 12px 0 9px;gap:7px;border-radius:999px}
+.ptv-fabt{font:500 12.5px/1 'Noto Sans KR',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em}
+.ptv-now{position:absolute;left:7%;right:7%;top:17%;z-index:3;pointer-events:none;font:400 max(3.3cqw,13px)/1.2 'Noto Sans KR',sans-serif;color:#fff;text-shadow:0 0 6px rgba(0,0,0,.9),0 0 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.9}
+.ptv-fab svg{flex:none;width:20px;height:20px;fill:currentColor}.ptv-fab:focus-visible{outline:3px solid #ffd76a}
 .ptv-snd svg{width:1.3em;height:1.3em;fill:currentColor}.ptv-snd:focus-visible{outline:3px solid #ffd76a}
 .pv-cell .pvbadge{position:absolute;right:5px;top:5px;display:flex;align-items:center;gap:3px;background:rgba(0,0,0,.65);color:#fff;border-radius:999px;padding:2px 7px 2px 5px;font:500 12px/1.2 'Noto Sans KR',sans-serif}
 .pv-cell .pvbadge svg{width:12px;height:12px;fill:#fff}
@@ -848,6 +853,7 @@ class Component extends DCLogic {
     vid.addEventListener('error', () => { const it = cur(); if (stage && isVid(it) && list.length > 1) { list.splice(idx, 1); show(idx, 1); } });
     makeFab(); armGesture();
     bgm = new Audio(); bgm.loop = true; bgm.preload = 'auto'; bgm.volume = 0;
+    ['playing', 'pause'].forEach((t) => bgm.addEventListener(t, () => updateSnd()));
     bgmReady = !MUSIC ? Promise.resolve(false) : fetch(MUSIC, { method: 'HEAD' }).then((r) => {
       if (!r.ok) return false;
       bgm.src = MUSIC; hasBgm = true; updateSnd(); applyMedia(); return true;
@@ -879,12 +885,18 @@ class Component extends DCLogic {
   }
   function updateSnd() {
     const off = !soundOn || needTap, ic = off ? svg.mute : svg.snd, lb = off ? '소리 켜기' : '소리 끄기';
+    const now = !!TITLE && !!bgm && !bgm.paused && !off;
     if (se) {
       const has = hasBgm || (list || []).some(isVid);
       se.snd.style.display = has ? '' : 'none';
       se.snd.innerHTML = ic; se.snd.setAttribute('aria-label', lb);
+      if (se.now) se.now.style.display = now ? '' : 'none';
     }
-    if (fab) { fab.style.display = hasBgm && !stage ? '' : 'none'; fab.innerHTML = ic; fab.setAttribute('aria-label', lb); }
+    if (fab) {
+      fab.style.display = hasBgm && !stage ? '' : 'none';
+      fab.innerHTML = ic + (now ? '<span class="ptv-fabt">♪ ' + TITLE.replace(/</g, '&lt;') + '</span>' : '');
+      fab.classList.toggle('wide', now); fab.setAttribute('aria-label', lb + (TITLE ? ' (' + TITLE + ')' : ''));
+    }
   }
   function toggleSound() {
     gesture = true;
@@ -925,10 +937,11 @@ class Component extends DCLogic {
   function attach(el) {
     addCss(); ensureMedia(); stage = el;
     el.innerHTML = '<div class="ptv"><div class="ptv-bg"></div><img class="ptv-img" alt=""><img class="ptv-img" alt="">' +
-      '<div class="ptv-count"></div><div class="ptv-tools"><button type="button" class="ptv-snd" aria-label="소리 끄기"></button><button type="button" class="ptv-all" aria-label="모든 사진 한꺼번에 보기">' + svg.grid + '<span>전체 사진</span></button></div>' +
+      '<div class="ptv-now" style="display:none"></div><div class="ptv-count"></div><div class="ptv-tools"><button type="button" class="ptv-snd" aria-label="소리 끄기"></button><button type="button" class="ptv-all" aria-label="모든 사진 한꺼번에 보기">' + svg.grid + '<span>전체 사진</span></button></div>' +
       '<div class="ptv-bar"><div class="ptv-fill"></div></div><div class="ptv-msg">필름 감는 중…</div></div>';
     const q = (s) => el.querySelector(s);
-    se = { root: q('.ptv'), bg: q('.ptv-bg'), imgs: el.querySelectorAll('.ptv-img'), ct: q('.ptv-count'), fill: q('.ptv-fill'), msg: q('.ptv-msg'), all: q('.ptv-all'), snd: q('.ptv-snd') };
+    se = { root: q('.ptv'), bg: q('.ptv-bg'), imgs: el.querySelectorAll('.ptv-img'), ct: q('.ptv-count'), fill: q('.ptv-fill'), msg: q('.ptv-msg'), all: q('.ptv-all'), snd: q('.ptv-snd'), now: q('.ptv-now') };
+    if (se.now) se.now.textContent = '♪ ' + TITLE;
     se.root.insertBefore(vid, se.ct); vid.classList.remove('cur');
     se.fill.style.setProperty('--pvs', SECS + 's'); se.root.style.setProperty('--kb', (SECS + 0.9) + 's');
     se.all.addEventListener('click', (e) => { e.stopPropagation(); openGrid(); });

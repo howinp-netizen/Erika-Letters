@@ -753,7 +753,7 @@ class Component extends DCLogic {
   const TITLE = CFG.musicTitle || '';
   const DUCK = CFG.musicDuck === undefined ? 0.25 : CFG.musicDuck;   // 영상이 나올 때 배경음악 볼륨 배율
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let paused = false, soundOn = true, needTap = false, gesture = false, fab = null, hasBgm = false, bgmReady = null, vid = null, bgm = null, fadeT = 0, lbVideo = false, list = null, loading = null, idx = 0, stage = null, se = null, timer = 0, front = 0, ov = null, oe = {}, gridBuilt = false, lastFocus = null;
+  let paused = false, musicOn = true, vidOn = true, vidTap = false, gesture = false, fab = null, hasBgm = false, bgmReady = null, vid = null, actx = null, gain = null, bsrc = null, bbuf = null, lbVideo = false, list = null, loading = null, idx = 0, stage = null, se = null, timer = 0, front = 0, ov = null, oe = {}, gridBuilt = false, lastFocus = null;
 
   const css = `
 .ptv{position:absolute;inset:0;background:#000;overflow:hidden;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
@@ -770,7 +770,6 @@ class Component extends DCLogic {
 .ptv-fab{position:fixed;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:85;width:38px;height:38px;opacity:.9;border-radius:999px;border:1.5px solid rgba(239,230,207,.5);background:rgba(15,10,6,.72);color:#efe6cf;display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer;backdrop-filter:blur(3px)}
 .ptv-fab.wide{width:auto;max-width:min(62vw,240px);padding:0 12px 0 9px;gap:7px;border-radius:999px}
 .ptv-fabt{font:500 12.5px/1 'Noto Sans KR',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em}
-.ptv-now{position:absolute;left:7%;right:7%;top:17%;z-index:3;pointer-events:none;font:400 max(3.3cqw,13px)/1.2 'Noto Sans KR',sans-serif;color:#fff;text-shadow:0 0 6px rgba(0,0,0,.9),0 0 3px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.9}
 .ptv-fab svg{flex:none;width:20px;height:20px;fill:currentColor}.ptv-fab:focus-visible{outline:3px solid #ffd76a}
 .ptv-snd svg{width:1.3em;height:1.3em;fill:currentColor}.ptv-snd:focus-visible{outline:3px solid #ffd76a}
 .pv-cell .pvbadge{position:absolute;right:5px;top:5px;display:flex;align-items:center;gap:3px;background:rgba(0,0,0,.65);color:#fff;border-radius:999px;padding:2px 7px 2px 5px;font:500 12px/1.2 'Noto Sans KR',sans-serif}
@@ -852,67 +851,66 @@ class Component extends DCLogic {
     vid.addEventListener('timeupdate', () => { if (se && isVid(cur()) && vid.duration) se.fill.style.width = (vid.currentTime / vid.duration * 100) + '%'; });
     vid.addEventListener('error', () => { const it = cur(); if (stage && isVid(it) && list.length > 1) { list.splice(idx, 1); show(idx, 1); } });
     makeFab(); armGesture();
-    bgm = new Audio(); bgm.loop = true; bgm.preload = 'auto'; bgm.volume = 0;
-    ['playing', 'pause'].forEach((t) => bgm.addEventListener(t, () => updateSnd()));
-    bgmReady = !MUSIC ? Promise.resolve(false) : fetch(MUSIC, { method: 'HEAD' }).then((r) => {
-      if (!r.ok) return false;
-      bgm.src = MUSIC; hasBgm = true; updateSnd(); applyMedia(); return true;
-    }).catch(() => false);
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    /* 배경음악은 Web Audio 로 재생 — 영상(비디오 태그)과 따로 흐르고, 아이폰에서도 볼륨 조절이 돼요 */
+    const AC = window.AudioContext || window.webkitAudioContext;
+    bgmReady = (!MUSIC || !AC) ? Promise.resolve(false) : fetch(MUSIC).then((r) => { if (!r.ok) throw new Error('no music'); return r.arrayBuffer(); }).then((ab) => {
+      actx = new AC(); gain = actx.createGain(); gain.gain.value = 0; gain.connect(actx.destination);
+      actx.addEventListener('statechange', () => updateSnd());
+      return new Promise((res, rej) => { const pr = actx.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); });
+    }).then((buf) => { bbuf = buf; hasBgm = true; updateSnd(); applyMedia(); return true; }).catch(() => false);
   }
-  function fade(to, ms) {
-    clearInterval(fadeT); if (!bgm) return;
-    const from = bgm.volume, t0 = Date.now();
-    fadeT = setInterval(() => {
-      const k = Math.min(1, (Date.now() - t0) / ms); bgm.volume = Math.max(0, Math.min(1, from + (to - from) * k));
-      if (k >= 1) { clearInterval(fadeT); if (to === 0) bgm.pause(); }
-    }, 40);
-  }
+  function setVol(v, tc) { if (!gain) return; const t = actx.currentTime; gain.gain.cancelScheduledValues(t); gain.gain.setTargetAtTime(v, t, tc); }
   /* 지금 상태에 맞게 영상/음악을 켜고 끈다 */
   function applyMedia() {
     if (!vid) return;
     const it = cur(), running = !!stage && !paused && !overlayOn();
     if (stage && isVid(it)) {
-      if (running) { vid.muted = !soundOn || needTap; const p = vid.play(); if (p && p.catch) p.catch(() => { if (!vid.muted) { vid.muted = true; needTap = true; updateSnd(); vid.play().catch(() => {}); } }); }
+      if (running) { vid.muted = !vidOn || vidTap; const p = vid.play(); if (p && p.catch) p.catch(() => { if (!vid.muted) { vid.muted = true; vidTap = true; updateSnd(); vid.play().catch(() => {}); } }); }
       else vid.pause();
     } else vid.pause();
-    /* 배경음악은 계속 흐르고, 영상이 나올 때만 볼륨을 낮춘다 */
-    const duck = (!!stage && isVid(it) && running) || lbVideo;
-    const wantBgm = hasBgm && soundOn && !needTap && !document.hidden;
-    if (wantBgm) {
-      if (bgm.paused) { bgm.volume = 0; const p = bgm.play(); if (p && p.catch) p.catch(() => { if (gesture) { needTap = true; updateSnd(); } }); }
-      fade(duck ? BGM_VOL * DUCK : BGM_VOL, duck ? 500 : 800);
-    } else if (!bgm.paused) fade(0, 400);
+    /* 배경음악은 계속 흐르고, 영상 소리가 들릴 때만 볼륨을 낮춘다 */
+    if (hasBgm && actx) {
+      const duck = (!!stage && isVid(it) && running && vidOn && !vidTap) || lbVideo;
+      if (document.hidden) { setVol(0, 0.05); actx.suspend().catch(() => {}); }
+      else if (musicOn && gesture) {
+        if (actx.state !== 'running') actx.resume().catch(() => {});
+        if (!bsrc) { bsrc = actx.createBufferSource(); bsrc.buffer = bbuf; bsrc.loop = true; bsrc.connect(gain); bsrc.start(0); }
+        setVol(duck ? BGM_VOL * DUCK : BGM_VOL, duck ? 0.2 : 0.35);
+      } else setVol(0, 0.1);
+    }
   }
   function updateSnd() {
-    const off = !soundOn || needTap, ic = off ? svg.mute : svg.snd, lb = off ? '소리 켜기' : '소리 끄기';
-    const now = !!TITLE && !!bgm && !bgm.paused && !off;
+    const mOff = !musicOn, vOff = !vidOn || vidTap;
+    const now = !!TITLE && !!bsrc && !!actx && actx.state === 'running' && musicOn;
     if (se) {
-      const has = hasBgm || (list || []).some(isVid);
-      se.snd.style.display = has ? '' : 'none';
-      se.snd.innerHTML = ic; se.snd.setAttribute('aria-label', lb);
-      if (se.now) se.now.style.display = now ? '' : 'none';
+      se.snd.style.display = (list || []).some(isVid) ? '' : 'none';
+      se.snd.innerHTML = vOff ? svg.mute : svg.snd; se.snd.setAttribute('aria-label', vOff ? '영상 소리 켜기' : '영상 소리 끄기');
     }
     if (fab) {
-      fab.style.display = hasBgm && !stage ? '' : 'none';
-      fab.innerHTML = ic + (now ? '<span class="ptv-fabt">♪ ' + TITLE.replace(/</g, '&lt;') + '</span>' : '');
-      fab.classList.toggle('wide', now); fab.setAttribute('aria-label', lb + (TITLE ? ' (' + TITLE + ')' : ''));
+      fab.style.display = hasBgm ? '' : 'none';
+      fab.innerHTML = (mOff ? svg.mute : svg.snd) + (now ? '<span class="ptv-fabt">♪ ' + TITLE.replace(/</g, '&lt;') + '</span>' : '');
+      fab.classList.toggle('wide', now); fab.setAttribute('aria-label', (mOff ? '배경음악 켜기' : '배경음악 끄기') + (TITLE ? ' (' + TITLE + ')' : ''));
     }
   }
-  function toggleSound() {
-    gesture = true;
-    if (needTap) { needTap = false; soundOn = true; } else soundOn = !soundOn;
-    if (vid) vid.muted = !soundOn; updateSnd(); applyMedia();
+  function toggleMusic() { gesture = true; musicOn = !musicOn; updateSnd(); applyMedia(); }
+  function toggleVidSound() {
+    if (vidTap) { vidTap = false; vidOn = true; } else vidOn = !vidOn;
+    if (vid) vid.muted = !vidOn; updateSnd(); applyMedia();
   }
-  /* 화면 어디서든 첫 터치가 있으면 배경음악을 시작한다 (브라우저 규칙) */
+  /* 화면 어디서든 첫 터치가 있으면 배경음악을 시작한다 (브라우저 규칙). 이후에도 끊겼으면 터치로 다시 잇는다 */
   function armGesture() {
-    const go1 = () => { if (gesture) return; gesture = true; ['click', 'touchend', 'keydown'].forEach((t) => document.removeEventListener(t, go1, true)); applyMedia(); };
+    const go1 = () => {
+      if (!gesture) { gesture = true; applyMedia(); }
+      else if (actx && musicOn && !document.hidden && actx.state !== 'running') actx.resume().then(() => { updateSnd(); applyMedia(); }).catch(() => {});
+    };
     ['click', 'touchend', 'keydown'].forEach((t) => document.addEventListener(t, go1, true));
   }
   function makeFab() {
     if (fab) return;
     addCss();
     fab = document.createElement('button'); fab.type = 'button'; fab.className = 'ptv-fab'; fab.style.display = 'none';
-    fab.addEventListener('click', (e) => { e.stopPropagation(); toggleSound(); });
+    fab.addEventListener('click', (e) => { e.stopPropagation(); toggleMusic(); });
     (document.body ? Promise.resolve() : new Promise((r) => document.addEventListener('DOMContentLoaded', r))).then(() => document.body.appendChild(fab));
   }
   /* 테이프를 누른 순간(손가락 터치) 호출 — 이때 소리 재생 허가를 받아 둔다 */
@@ -937,15 +935,14 @@ class Component extends DCLogic {
   function attach(el) {
     addCss(); ensureMedia(); stage = el;
     el.innerHTML = '<div class="ptv"><div class="ptv-bg"></div><img class="ptv-img" alt=""><img class="ptv-img" alt="">' +
-      '<div class="ptv-now" style="display:none"></div><div class="ptv-count"></div><div class="ptv-tools"><button type="button" class="ptv-snd" aria-label="소리 끄기"></button><button type="button" class="ptv-all" aria-label="모든 사진 한꺼번에 보기">' + svg.grid + '<span>전체 사진</span></button></div>' +
+      '<div class="ptv-count"></div><div class="ptv-tools"><button type="button" class="ptv-snd" aria-label="소리 끄기"></button><button type="button" class="ptv-all" aria-label="모든 사진 한꺼번에 보기">' + svg.grid + '<span>전체 사진</span></button></div>' +
       '<div class="ptv-bar"><div class="ptv-fill"></div></div><div class="ptv-msg">필름 감는 중…</div></div>';
     const q = (s) => el.querySelector(s);
-    se = { root: q('.ptv'), bg: q('.ptv-bg'), imgs: el.querySelectorAll('.ptv-img'), ct: q('.ptv-count'), fill: q('.ptv-fill'), msg: q('.ptv-msg'), all: q('.ptv-all'), snd: q('.ptv-snd'), now: q('.ptv-now') };
-    if (se.now) se.now.textContent = '♪ ' + TITLE;
+    se = { root: q('.ptv'), bg: q('.ptv-bg'), imgs: el.querySelectorAll('.ptv-img'), ct: q('.ptv-count'), fill: q('.ptv-fill'), msg: q('.ptv-msg'), all: q('.ptv-all'), snd: q('.ptv-snd') };
     se.root.insertBefore(vid, se.ct); vid.classList.remove('cur');
     se.fill.style.setProperty('--pvs', SECS + 's'); se.root.style.setProperty('--kb', (SECS + 0.9) + 's');
     se.all.addEventListener('click', (e) => { e.stopPropagation(); openGrid(); });
-    se.snd.addEventListener('click', (e) => { e.stopPropagation(); toggleSound(); });
+    se.snd.addEventListener('click', (e) => { e.stopPropagation(); toggleVidSound(); });
     swipe(se.root, (d) => go(d), () => { if (list && list.length) openLb(idx); }, (t) => !t.closest('button'));
     const mine = el;
     updateSnd();
@@ -1096,7 +1093,7 @@ class Component extends DCLogic {
   function lbGo(d) { const n = list.length; idx = (idx + d + n) % n; lbShow(); markGrid(); }
   function closeLb() { oe.lb.classList.remove('on'); oe.lbvid.pause(); lbVideo = false; applyMedia(); maybeCloseOv(); }
 
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { stopTimer(); if (vid) vid.pause(); if (bgm && !bgm.paused) bgm.pause(); } else { schedule(); applyMedia(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { stopTimer(); if (vid) vid.pause(); applyMedia(); } else { schedule(); applyMedia(); } });
   window.PhotoTV = { sync: sync, go: go, step: step, reset: reset, setPaused: setPaused, unlock: unlock, warm: ensureMedia, list: loadList };
 })();
 
